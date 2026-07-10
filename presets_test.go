@@ -1,11 +1,13 @@
 package main
 
 import (
+	"os"
+	"sync"
 	"testing"
 )
 
 func TestPresetStore_SaveAndGet(t *testing.T) {
-	p := &PresetStore{data: map[int64]map[string][]string{}}
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
 
 	got, err := p.Save(1, "gaming", []string{"steam", "epicgames", "riot"})
 	if err != nil {
@@ -30,7 +32,7 @@ func TestPresetStore_SaveAndGet(t *testing.T) {
 }
 
 func TestPresetStore_SaveValidation(t *testing.T) {
-	p := &PresetStore{data: map[int64]map[string][]string{}}
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
 
 	if _, err := p.Save(1, "", []string{"x.com"}); err == nil {
 		t.Error("empty name should error")
@@ -44,7 +46,7 @@ func TestPresetStore_SaveValidation(t *testing.T) {
 }
 
 func TestPresetStore_List(t *testing.T) {
-	p := &PresetStore{data: map[int64]map[string][]string{}}
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
 	p.Save(1, "zebra", []string{"a.com"})
 	p.Save(1, "alpha", []string{"b.com"})
 	p.Save(1, "mango", []string{"c.com"})
@@ -68,7 +70,7 @@ func TestPresetStore_List(t *testing.T) {
 }
 
 func TestPresetStore_Delete(t *testing.T) {
-	p := &PresetStore{data: map[int64]map[string][]string{}}
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
 	p.Save(1, "x", []string{"a.com"})
 
 	if !p.Delete(1, "x") {
@@ -88,7 +90,7 @@ func TestPresetStore_Delete(t *testing.T) {
 }
 
 func TestPresetStore_PerUserIsolation(t *testing.T) {
-	p := &PresetStore{data: map[int64]map[string][]string{}}
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
 	p.Save(1, "shared-name", []string{"user1.com"})
 	p.Save(2, "shared-name", []string{"user2.com"})
 
@@ -127,6 +129,107 @@ func TestNormalizeDomains(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPresetStore_SaveWithNames(t *testing.T) {
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
+
+	doms, names, err := p.SaveWithNames(1, "gaming", []string{"steam.com"}, []string{"steamLoginSecure", "sessionid"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doms) != 1 || len(names) != 2 {
+		t.Fatalf("got doms=%v names=%v", doms, names)
+	}
+
+	entry, ok := p.GetEntry(1, "gaming")
+	if !ok {
+		t.Fatal("entry not found")
+	}
+	if len(entry.CookieNames) != 2 {
+		t.Errorf("CookieNames = %v, want 2 entries", entry.CookieNames)
+	}
+	// Get() still returns just domains for backward compat.
+	if d := p.Get(1, "gaming"); len(d) != 1 {
+		t.Errorf("Get() = %v, want 1 domain", d)
+	}
+}
+
+func TestPresetStore_SaveWithoutNamesHasNilCookieNames(t *testing.T) {
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
+	if _, err := p.Save(1, "plain", []string{"a.com"}); err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := p.GetEntry(1, "plain")
+	if !ok {
+		t.Fatal("entry not found")
+	}
+	if len(entry.CookieNames) != 0 {
+		t.Errorf("CookieNames = %v, want empty", entry.CookieNames)
+	}
+}
+
+func TestNormalizeCookieNames(t *testing.T) {
+	got := normalizeCookieNames([]string{"steamLoginSecure, sessionid", "STEAMLOGINSECURE"})
+	if len(got) != 2 {
+		t.Fatalf("got %v, want 2 (case-insensitive dedupe)", got)
+	}
+	if got[0] != "steamLoginSecure" {
+		t.Errorf("first-seen case should be preserved, got %q", got[0])
+	}
+}
+
+func TestParsePresetSaveArgs(t *testing.T) {
+	name, domains, names := parsePresetSaveArgs("gaming steam epicgames --names steamLoginSecure,tdid")
+	if name != "gaming" {
+		t.Errorf("name = %q, want gaming", name)
+	}
+	if len(domains) != 2 {
+		t.Errorf("domains = %v, want 2", domains)
+	}
+	if len(names) != 2 {
+		t.Errorf("names = %v, want 2", names)
+	}
+
+	name2, domains2, names2 := parsePresetSaveArgs("plain steam epicgames")
+	if name2 != "plain" || len(domains2) != 2 || len(names2) != 0 {
+		t.Errorf("no --names case: name=%q domains=%v names=%v", name2, domains2, names2)
+	}
+}
+
+func TestPresetsPersistToDisk(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/presets.json"
+	t.Setenv("PRESETS_PATH", path)
+	presetsPathOnce = sync.Once{}
+	presetsPathCache = ""
+	t.Cleanup(func() {
+		presetsPathOnce = sync.Once{}
+		presetsPathCache = ""
+	})
+
+	p := &PresetStore{data: map[int64]map[string]PresetEntry{}}
+	if _, _, err := p.SaveWithNames(42, "gaming", []string{"steam.com"}, []string{"steamLoginSecure"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected persisted file: %v", err)
+	}
+
+	// Reload into a fresh global-like store via the disk loader.
+	saved := presets
+	presets = &PresetStore{data: map[int64]map[string]PresetEntry{}}
+	defer func() { presets = saved }()
+	loadPresetsFromDisk()
+
+	entry, ok := presets.GetEntry(42, "gaming")
+	if !ok {
+		t.Fatal("preset not reloaded from disk")
+	}
+	if len(entry.Domains) != 1 || len(entry.CookieNames) != 1 {
+		t.Errorf("reloaded entry = %+v", entry)
 	}
 }
 

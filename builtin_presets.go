@@ -118,6 +118,105 @@ var BuiltinPresets = []BuiltinPreset{
 			"sp_dc", "sp_key", "sp_t",
 		},
 	},
+	{
+		Name:    "roblox",
+		Label:   "roblox",
+		Emoji:   "🧱",
+		Domains: []string{"roblox.com"},
+		CookieNames: []string{
+			".ROBLOSECURITY", "RBXSource", "RBXEventTrackerV2",
+		},
+	},
+	{
+		Name:    "twitch",
+		Label:   "twitch",
+		Emoji:   "🟣",
+		Domains: []string{"twitch.tv"},
+		CookieNames: []string{
+			"auth-token", "persistent", "twilight-user",
+		},
+	},
+	{
+		Name:    "x",
+		Label:   "x/twitter",
+		Emoji:   "🐦",
+		Domains: []string{"x.com", "twitter.com"},
+		CookieNames: []string{
+			"auth_token", "ct0", "twid",
+		},
+	},
+	{
+		Name:    "tiktok",
+		Label:   "tiktok",
+		Emoji:   "🎵",
+		Domains: []string{"tiktok.com"},
+		CookieNames: []string{
+			"sessionid", "sid_tt", "uid_tt",
+		},
+	},
+	{
+		Name:    "microsoft",
+		Label:   "microsoft",
+		Emoji:   "🪟",
+		Domains: []string{"microsoft.com", "live.com", "outlook.com"},
+		CookieNames: []string{
+			"MSPAuth", "MSPProf", "RPSSecAuth", "ANON",
+		},
+	},
+	{
+		Name:    "amazon",
+		Label:   "amazon",
+		Emoji:   "📦",
+		Domains: []string{"amazon.com"},
+		CookieNames: []string{
+			"at-main", "sess-at-main", "x-main", "session-id",
+		},
+	},
+	{
+		Name:    "reddit",
+		Label:   "reddit",
+		Emoji:   "👽",
+		Domains: []string{"reddit.com"},
+		CookieNames: []string{
+			"reddit_session", "session_tracker", "token_v2",
+		},
+	},
+	{
+		Name:    "instagram",
+		Label:   "instagram",
+		Emoji:   "📸",
+		Domains: []string{"instagram.com"},
+		CookieNames: []string{
+			"sessionid", "csrftoken", "ds_user_id",
+		},
+	},
+	{
+		Name:    "binance",
+		Label:   "binance",
+		Emoji:   "🟡",
+		Domains: []string{"binance.com"},
+		CookieNames: []string{
+			"p20t", "logined", "bnc-uuid",
+		},
+	},
+	{
+		Name:    "ea",
+		Label:   "ea",
+		Emoji:   "🎮",
+		Domains: []string{"ea.com", "origin.com"},
+		CookieNames: []string{
+			"remid", "sid", "EAConnectLoginCheck",
+		},
+	},
+	{
+		Name:    "battlenet",
+		Label:   "battlenet",
+		Emoji:   "⚔",
+		Domains: []string{"battle.net", "battlenet.com.cn"},
+		CookieNames: []string{
+			"BA-tassadar", "USR",
+		},
+	},
 }
 
 func getBuiltinPreset(name string) *BuiltinPreset {

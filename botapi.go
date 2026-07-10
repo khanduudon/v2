@@ -275,6 +275,7 @@ func runTelegramBot(root string) error {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return err
 	}
+	loadPresetsFromDisk()
 	go janitor(root)
 	go sessionsJanitor()
 

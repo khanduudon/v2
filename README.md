@@ -21,9 +21,11 @@ Also ships an **offline CLI** (`extract`) that needs no Telegram credentials.
 | **Passwords** | Try open without password → if encrypted, try caption password once → then **ask user** (session kept alive) |
 | **Quality** | Drops expired + empty/`deleted` values by default; normalizes Chrome WebKit timestamps to Unix |
 | **Matching** | Subdomain-aware for `filter:cursor.com`; loose substring for bare tokens like `steam` |
-| **Builtin packs** | One-tap: cursor · github · discord · steam · netflix · google · epic · riot · paypal · spotify |
-| **User presets** | `/preset save gaming steam epicgames` — in-memory for process lifetime |
+| **Builtin packs** | One-tap: cursor · github · discord · steam · netflix · google · epic · riot · paypal · spotify · roblox · twitch · x/twitter · tiktok · microsoft · amazon · reddit · instagram · binance · ea · battlenet |
+| **User presets** | `/preset save gaming steam epicgames --names steamLoginSecure,tdid` — domains **+** cookie-name allowlist, same filtering power as builtin packs; persists across restarts if `PRESETS_PATH` is set, otherwise in-memory for process lifetime |
 | **Packing** | Extract-all / top-50 → **one combined zip**; ≤8 targets → per-domain zips |
+| **Auto password try** | Caption candidate → archive-filename tokens → optional `PASSWORD_WORDLIST` — tried in order before prompting; `/passwords` shows what was attempted |
+| **Access control** | Optional `ALLOWED_USER_IDS` / `ADMIN_USER_IDS` allowlist — unrestricted by default; `/stats` (admin) shows active sessions + queue depth |
 | **UI** | HTML progress cards (`<pre>` bars) — long pack names with `_` / `!` / `@` no longer break Telegram layout |
 | **Ops** | Disk spool (not RAM), extract queue (2), heartbeats, session janitor (30 min), `.env` loading |
 
@@ -117,8 +119,10 @@ Accepted names include:
 | `/done` | Finish multi-part upload and extract |
 | `/cancel` | Abort session, delete job temp files |
 | `/preset` | List saved presets |
-| `/preset save NAME d1 d2…` | Save domain preset |
+| `/preset save NAME d1 d2… [--names c1,c2]` | Save domain (+ optional cookie-name) preset |
 | `/preset delete NAME` | Delete preset |
+| `/passwords` | Show password candidates auto-tried this session |
+| `/stats` | Active sessions + queue depth (admin only, if `ADMIN_USER_IDS` set) |
 
 ---
 
@@ -206,6 +210,10 @@ CLI writes: `cookies.zip`, `cookies.txt`, `cookies.json`, `manifest.json`, `summ
 | `TELEGRAM_API_HASH` / `APP_HASH` | bot | App hash |
 | `TELEGRAM_BOT_TOKEN` / `BOT_TOKEN` | bot | BotFather token |
 | `WORK_ROOT` | no | Temp/job root (default `work/`) |
+| `ALLOWED_USER_IDS` | no | Comma/space-separated user IDs allowed to use the bot (default: everyone) |
+| `ADMIN_USER_IDS` | no | Subset of users who can run `/stats`; implicitly allowed even if omitted from `ALLOWED_USER_IDS` |
+| `PRESETS_PATH` | no | File to persist user `/preset` data across restarts (default: in-memory only) |
+| `PASSWORD_WORDLIST` | no | Newline-separated password candidates to auto-try before prompting |
 
 `.env` is loaded automatically from the working directory (does not override existing env). **Never commit `.env`.**
 

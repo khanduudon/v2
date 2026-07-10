@@ -99,10 +99,21 @@ func handle(bot *Bot, m *telegram.NewMessage) {
 		}
 	}()
 
+	if !isAllowedUser(m.SenderID()) {
+		reply(bot, m, "🚫 not authorized to use this bot")
+		return
+	}
+
 	if m.IsCommand() {
 		switch commandName(m) {
 		case "start", "help":
 			reply(bot, m, helpText())
+		case "stats":
+			if isAdminUser(m.SenderID()) {
+				reply(bot, m, statsText())
+			} else {
+				reply(bot, m, "🚫 admin only")
+			}
 		case "cancel":
 			if s := getActiveSessionByChat(m.ChatID()); s != nil {
 				cleanupSession(s)
@@ -118,6 +129,12 @@ func handle(bot *Bot, m *telegram.NewMessage) {
 			}
 		case "preset":
 			handlePresetCommand(bot, m)
+		case "passwords":
+			if s := getActiveSessionByChat(m.ChatID()); s != nil {
+				reply(bot, m, passwordsTriedText(s))
+			} else {
+				reply(bot, m, "no active session")
+			}
 		}
 		return
 	}
@@ -781,6 +798,7 @@ func helpText() string {
 		"  ⭐ `/preset save gaming steam epicgames` — reuse across archives",
 		"",
 		"`/cancel` — abort  ·  `/done` — finish multi-part rar  ·  `/preset` — manage presets",
+		"`/passwords` — see password candidates tried for this session",
 	}, "\n")
 }
 

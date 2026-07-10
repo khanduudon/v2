@@ -93,6 +93,10 @@ type Session struct {
 	// needs a password — never forced on open, so pack-link passwords don't
 	// get mistaken for zip encryption keys.
 	CaptionPassword string
+	// TriedPasswords records every password candidate auto-tried this
+	// session (caption, archive-name tokens, wordlist) — surfaced via
+	// /passwords so the user knows what already failed.
+	TriedPasswords []string
 
 	State         SessionState
 	StatusMsgID   int
@@ -1453,28 +1457,28 @@ func finishExtractAndShow(bot *Bot, s *Session, statusMsg SentMsg) {
 	err := runArchiveExtraction(s)
 	close(stop)
 
-	// Archive needs a password. Try caption candidate once, then ask the user.
-	// Never force caption password on first open — pack captions often aren't zip keys.
+	// Archive needs a password. Auto-try candidates (caption, filename
+	// tokens, wordlist) once, then ask the user. Never force any of these
+	// on first open — pack captions/filenames often aren't the real key.
 	if errors.Is(err, ErrPasswordRequired) {
-		if s.CaptionPassword != "" && s.Password == "" {
-			editStatus(bot, statusMsg, "🔒 encrypted — trying caption password…")
-			s.Password = s.CaptionPassword
+		if candidates := passwordCandidates(s); len(candidates) > 0 && s.Password == "" {
+			editStatus(bot, statusMsg, fmt.Sprintf("🔒 encrypted — trying %d password candidate(s)…", len(candidates)))
 			stop2 := startExtractHeartbeat(bot, statusMsg, s)
-			err = runArchiveExtraction(s)
+			err = tryAutoPasswords(s)
 			close(stop2)
 			if err == nil {
 				goto success
 			}
-			if errors.Is(err, ErrBadPassword) {
+			if errors.Is(err, ErrBadPassword) || errors.Is(err, ErrPasswordRequired) {
 				s.Password = ""
 				s.State = StateAwaitingPassword
 				editStatus(bot, statusMsg,
-					"🔒 *password required*\n"+
-						"caption password didn't unlock it — reply with the *archive* password.\n"+
-						"`/cancel` to abort.")
+					fmt.Sprintf("🔒 *password required*\n"+
+						"tried `%d` candidate(s), none unlocked it — reply with the *archive* password.\n"+
+						"`/passwords` to see what was tried · `/cancel` to abort.", len(s.TriedPasswords)))
 				return
 			}
-			// other error after caption try — fall through
+			// other error after auto-try — fall through
 		} else {
 			s.State = StateAwaitingPassword
 			editStatus(bot, statusMsg, "🔒 *password required*\nreply with the archive password to unlock it.\n`/cancel` to abort.")
@@ -1535,8 +1539,11 @@ func handlePasswordReply(bot *Bot, m *telegram.NewMessage, s *Session) {
 			pass = extracted
 		}
 	}
+	s.mu.Lock()
 	s.Password = pass
+	s.TriedPasswords = append(s.TriedPasswords, pass)
 	s.State = StateDownloading
+	s.mu.Unlock()
 	statusSent, _ := bot.SendText(s.ChatID, "🔓 trying password…")
 	statusMsg := sentFrom(statusSent)
 	s.StatusMsgID = int(statusSent.ID)
