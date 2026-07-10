@@ -8,6 +8,19 @@ Also ships an **offline CLI** (`extract`) that needs no Telegram credentials.
 
 ---
 
+## What's new in v2
+
+- **Access control** — optional `ALLOWED_USER_IDS` / `ADMIN_USER_IDS` allowlist so the bot doesn't hand cookies to anyone who finds it. Unrestricted by default (back-compat).
+- **Auto password harvesting** — before prompting, tries the caption candidate → tokens pulled from the archive filename → an optional `PASSWORD_WORDLIST` file. `/passwords` shows what was auto-tried this session.
+- **Cookie-name presets** — `/preset save gaming steam epicgames --names steamLoginSecure,tdid` gives user presets the same domain-**and**-cookie-name filtering power as builtin packs.
+- **Preset persistence** — set `PRESETS_PATH=presets.json` on a VPS to survive restarts (atomic temp+rename write). Presets stay in-memory by default (GHA-safe).
+- **11 new builtin packs** — roblox, twitch, x/twitter, tiktok, microsoft, amazon, reddit, instagram, binance, ea, battlenet (20 total now).
+- **Admin `/stats`** — active sessions + extract queue depth (only for `ADMIN_USER_IDS`).
+
+Every existing v1 command / caption / CLI flag still works unchanged.
+
+---
+
 ## Features
 
 | Area | Details |
@@ -18,7 +31,7 @@ Also ships an **offline CLI** (`extract`) that needs no Telegram credentials.
 | **Multi-part** | Any part accepted (order ignored): `.partN.rar`, `.r00`, `.partN.zip`, `.z01`, `.001`, `.7z.001`… → `/done` |
 | **Incomplete sets** | Best-effort extract when parts are missing; optional **7-Zip** fallback for mid-volume recovery |
 | **Captions** | `filter:netflix` = domain filter; `Password @HUNTER_CLOUDS` = password **candidate** only (never forced as filter) |
-| **Passwords** | Try open without password → if encrypted, try caption password once → then **ask user** (session kept alive) |
+| **Passwords** | Try open without password → if encrypted, auto-try caption → archive-filename tokens → optional `PASSWORD_WORDLIST` → then **ask user** (session kept alive) |
 | **Quality** | Drops expired + empty/`deleted` values by default; normalizes Chrome WebKit timestamps to Unix |
 | **Matching** | Subdomain-aware for `filter:cursor.com`; loose substring for bare tokens like `steam` |
 | **Builtin packs** | One-tap: cursor · github · discord · steam · netflix · google · epic · riot · paypal · spotify · roblox · twitch · x/twitter · tiktok · microsoft · amazon · reddit · instagram · binance · ea · battlenet |
@@ -42,10 +55,8 @@ Also ships an **offline CLI** (`extract`) that needs no Telegram credentials.
 
 - `github.com/amarnathcjd/gogram` — MTProto bot client
 - `github.com/nwaples/rardecode/v2` — RAR
-- `github.com/yeka/zip` — passworded ZIP
+- `github.com/yeka/zip` — passworded ZIP (pulls in `golang.org/x/crypto/pbkdf2`)
 - `modernc.org/sqlite` — Chrome/Firefox cookie DBs (pure Go)
-
-Local `replace` for `golang.org/x/crypto` → `./third_party/crypto` is included so builds work in restricted networks. On normal hosts you can remove the replace line if preferred.
 
 ---
 
@@ -95,7 +106,7 @@ See **[DEPLOY.md](./DEPLOY.md)** for GitHub Actions hosting (Windows runner, up 
 | `✅ Password @HUNTER_CLOUDS` | **Not** a filter — stored as password *candidate* |
 | `password: secret` / `pass: x` / `pw=x` | Same — password candidate |
 
-Password captions are applied **only after** the archive reports encryption. If the candidate fails, the bot asks you and **keeps the session** so you can retry.
+Password captions are applied **only after** the archive reports encryption. The bot auto-tries the caption candidate, then tokens pulled from the archive filename (stealer packs often bake the channel/pack name into the archive name), then any `PASSWORD_WORDLIST` entries — in that order, deduped. If all candidates fail, the bot asks you and **keeps the session** so you can retry. Use `/passwords` to see what was auto-tried.
 
 ### Multi-part archives
 
@@ -158,10 +169,13 @@ No Telegram env required.
 ./logs2cookies extract ./logs.rar -d github.com -n user_session,logged_in
 
 # multi-pack, keep expired/empty if you want
-./logs2cookies extract ./logs.zip -p github,discord --keep-expired --keep-empty
+./logs2cookies extract ./logs.zip -p github,discord,roblox --keep-expired --keep-empty
 
 # one zip per domain
 ./logs2cookies extract ./logs.zip -d netflix.com,steamcommunity.com --split
+
+# passworded archive
+./logs2cookies extract ./secret.zip -p steam -pw hunter2
 
 # parallel URL download helper
 ./logs2cookies download https://example.com/file.zip 20 0
@@ -194,11 +208,22 @@ CLI writes: `cookies.zip`, `cookies.txt`, `cookies.json`, `manifest.json`, `summ
 | `discord` | discord.com, discordapp.com | __dcfduid, __sdcfduid |
 | `steam` | steamcommunity.com, steampowered.com | steamLoginSecure, sessionid |
 | `netflix` | netflix.com | NetflixId, SecureNetflixId |
-| `google` | google.com, youtube.com | SID, HSID, __Secure-1PSID… |
-| `epic` | epicgames.com | EPIC_SSO… |
-| `riot` | riotgames.com | tdid, ssid… |
+| `google` | google.com, youtube.com, gmail.com | SID, HSID, __Secure-1PSID… |
+| `epic` | epicgames.com, unrealengine.com | EPIC_SSO… |
+| `riot` | riotgames.com, leagueoflegends.com | tdid, ssid… |
 | `paypal` | paypal.com | cookie_check… |
 | `spotify` | spotify.com | sp_dc, sp_key |
+| `roblox` | roblox.com | .ROBLOSECURITY, RBXSource |
+| `twitch` | twitch.tv | auth-token, persistent, twilight-user |
+| `x` | x.com, twitter.com | auth_token, ct0, twid |
+| `tiktok` | tiktok.com | sessionid, sid_tt, uid_tt |
+| `microsoft` | microsoft.com, live.com, outlook.com | MSPAuth, MSPProf, RPSSecAuth |
+| `amazon` | amazon.com | at-main, sess-at-main, x-main |
+| `reddit` | reddit.com | reddit_session, token_v2 |
+| `instagram` | instagram.com | sessionid, csrftoken, ds_user_id |
+| `binance` | binance.com | p20t, logined, bnc-uuid |
+| `ea` | ea.com, origin.com | remid, sid, EAConnectLoginCheck |
+| `battlenet` | battle.net | BA-tassadar, USR |
 
 ---
 
@@ -252,8 +277,9 @@ logs2cookies-bot/
 ├── botapi.go               # gogram wrappers, .env load
 ├── download.go             # parallel URL fetch
 ├── cli_extract.go          # offline extract command
-├── *_test.go               # unit tests
-├── third_party/crypto/     # vendored golang.org/x/crypto (go.mod replace)
+├── access.go               # ALLOWED_USER_IDS / ADMIN_USER_IDS gate, /stats
+├── password_candidates.go  # caption → filename → wordlist auto-try loop
+├── *_test.go               # unit tests (incl. -race concurrency tests)
 ├── .env.example
 ├── .github/workflows/      # CI + optional bot runner
 ├── DEPLOY.md
@@ -286,13 +312,19 @@ CI (see `.github/workflows/ci.yml`) runs: `go mod verify` · tidy · `gofmt` · 
 | Only part2 fails | Fixed: any part accepted; `/done` best-effort |
 | Encrypted mid-volume RAR | Install `7zz`/`7z` on PATH |
 | `missing env: TELEGRAM_API_HASH` | Set in `.env` or export before run |
+| `🚫 not authorized to use this bot` | `ALLOWED_USER_IDS` is set and your Telegram user id isn't in it — add it, or unset the var |
+| Long stall on encrypted archive | Large `PASSWORD_WORDLIST` + big archive = N × extract time; keep the list short or unset the env |
+| `/preset save` data lost on restart | Set `PRESETS_PATH=/path/to/presets.json` on the host so writes persist |
 
 ---
 
 ## Security notes
 
-- Treat bot tokens and API hashes as secrets (`.env` gitignored).
+- Treat bot tokens and API hashes as secrets (`.env` gitignored). If you accidentally leak a token, revoke it via [@BotFather](https://t.me/BotFather) `/revoke` and rotate the app hash at [my.telegram.org/apps](https://my.telegram.org/apps).
+- **Access control**: set `ALLOWED_USER_IDS` on any public-facing deployment — without it, anyone who finds the bot can process archives with it.
 - Job directories under `WORK_ROOT` hold raw stealer data — disk is ephemeral on GHA; wipe on VPS as needed.
+- `PASSWORD_WORDLIST` is read from disk at first use and cached in RAM — mount it read-only if you keep pack passwords in one.
+- `PRESETS_PATH` is written `0600` (owner read/write only) via atomic temp+rename.
 - Bot processes user-supplied archives; run only for trusted operators.
 
 ---
