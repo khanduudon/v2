@@ -1,1 +1,1 @@
-   worker: go mod tidy && go run .
+worker: go run .
