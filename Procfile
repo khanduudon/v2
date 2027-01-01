@@ -1,1 +1,1 @@
-worker: go run .
+worker: ./bin/logs2cookies
